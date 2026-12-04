@@ -1,0 +1,6 @@
+@BookStoreAPI_HostAddress = http://localhost:5082
+
+GET {{BookStoreAPI_HostAddress}}/
+Accept: application/json
+
+###
