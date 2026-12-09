@@ -6,6 +6,7 @@ namespace BookStoreAPI.Entities
     {
         public int CategoryId { get; set; }
         [Required]
+        [StringLength(100)]
         public string Name { get; set; }
         public ICollection<Book> Books { get; set; } = new List<Book>();
     }
