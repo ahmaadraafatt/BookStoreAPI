@@ -6,7 +6,7 @@ A RESTful Web API for managing a bookstore, built with **ASP.NET Core 9** and **
 
 - Full CRUD for **Books**, **Authors**, and **Categories**.
 - Many-to-many relationship between Books and Authors, modeled with an explicit join entity and a composite key.
-- Assign several authors to a book in one request, and list the authors of a book.
+- Assign several authors to a book in one request, list the authors of a book, and remove an author from a book.
 - **Search endpoint** with filtering by title, price range, and category, plus pagination.
 - Input validation with Data Annotations on every DTO.
 - Correct HTTP status codes: `201`, `204`, `400`, `404`, and `409 Conflict`.
@@ -49,6 +49,7 @@ Relationships:
 | DELETE | `/api/Books/{id}` | Delete a book |
 | POST | `/api/Books/{id}/authors` | Assign one or more authors to a book |
 | GET | `/api/Books/{id}/authors` | Get the authors of a book |
+| DELETE | `/api/Books/{id}/authors/{authorId}` | Remove an author from a book |
 | GET | `/api/Books/search` | Search books with filters and pagination |
 
 ### Authors
@@ -205,6 +206,5 @@ BookStoreApi/
 - [ ] Response DTOs instead of returning entities directly
 - [ ] Pagination for `GET /api/Books`
 - [ ] Unique constraints on category and author names
-- [ ] Endpoint to remove an author from a book
 - [ ] Authentication and authorization with JWT
 - [ ] Unit tests
