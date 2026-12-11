@@ -147,8 +147,6 @@ namespace BookStoreAPI.Controllers
         [HttpGet("search")]
         public async Task<IActionResult> SearchBooks(string? nameOfBook, decimal? minPrice, decimal? maxPrice, int? categoryId, int pageNumber = 1, int pageSize = 10)
         {
-
-
             var query = _context.Books.AsNoTracking().AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(nameOfBook))
@@ -186,6 +184,19 @@ namespace BookStoreAPI.Controllers
             var books = await query.ToListAsync();
             var totalPages = (int)Math.Ceiling((double)totalCount / pageSize);
             return Ok(new { books, totalCount, pageNumber, pageSize, totalPages });
+        }
+        [HttpDelete("{id}/authors/{authorId}")]
+        public async Task<IActionResult> RemoveAuthorFromBook(int id, int authorId)
+        {
+            var bookAuthor = await _context.BookAuthors
+                .FirstOrDefaultAsync(ba => ba.BookId == id && ba.AuthorId == authorId);
+            if (bookAuthor == null)
+            {
+                return NotFound();
+            }
+            _context.BookAuthors.Remove(bookAuthor);
+            await _context.SaveChangesAsync();
+            return NoContent();
         }
     }
 }
