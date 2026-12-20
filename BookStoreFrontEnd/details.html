@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title data-i18n="pageDetailsTitle">تفاصيل الكتاب</title>
+  <style>
+    body { font-family: Tahoma, Arial, sans-serif; margin: 20px; background: #f5f5f5; color: #333; }
+    a { color: #36c; text-decoration: none; }
+    button { cursor: pointer; }
+    .topline { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+    #message { margin-bottom: 12px; }
+    .error { color: #c00; font-size: 16px; white-space: pre-line; }
+    .success { color: #2a7; font-size: 16px; }
+    .details { background: #fff; border-radius: 8px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); max-width: 700px; }
+    .details h1 { margin-top: 0; font-size: 26px; }
+    .price { font-size: 20px; font-weight: bold; color: #2a7; }
+    .details p { line-height: 1.6; }
+    .details h3 { margin-bottom: 6px; border-bottom: 1px solid #eee; padding-bottom: 4px; }
+    ul { padding-right: 20px; }
+    li small { color: #777; }
+    .author-box { margin-top: 20px; }
+    .author-box label { display: block; padding: 6px 0; font-size: 15px; }
+    .author-box input { margin-left: 6px; }
+    .author-box .save { margin-top: 12px; background: #36c; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; }
+  </style>
+  <script src="i18n.js"></script>
+</head>
+<body>
+  <div class="topline">
+    <a href="index.html" data-i18n="backToBooks">← رجوع للقايمة</a>
+    <button onclick="toggleLang()" data-i18n="switchLang">English</button>
+  </div>
+
+  <div id="message"></div>
+
+  <div id="details" class="details" hidden>
+    <h1 id="title"></h1>
+    <p class="price" id="price"></p>
+    <p><strong data-i18n="catLabel">التصنيف:</strong> <span id="category"></span></p>
+    <p><strong data-i18n="publishedLabel">تاريخ النشر:</strong> <span id="publishedDate"></span></p>
+
+    <h3 data-i18n="descHeading">الوصف</h3>
+    <p id="description"></p>
+
+    <h3 data-i18n="authorsHeading">المؤلفين</h3>
+    <ul id="authors"></ul>
+
+    <div class="author-box">
+      <h3 data-i18n="manageAuthors">إدارة المؤلفين</h3>
+      <div id="authorChecks"></div>
+      <button id="saveAuthorsBtn" class="save" data-i18n="saveAuthors">حفظ المؤلفين</button>
+    </div>
+  </div>
+
+  <script>
+    const API = "https://localhost:7288/api";
+    const messageDiv = document.getElementById("message");
+    const id = new URLSearchParams(location.search).get("id");
+    const bookId = Number(id);
+    let linkedIds = [];
+
+    function showMessage(text, type = "error") {
+      messageDiv.className = type;
+      messageDiv.textContent = text;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function clearMessage() {
+      messageDiv.className = "";
+      messageDiv.textContent = "";
+    }
+
+    async function readError(res) {
+      const text = await res.text();
+      try {
+        const j = JSON.parse(text);
+        if (j.errors) return Object.values(j.errors).flat().join("\n");
+        if (j.message) return j.message;
+        if (j.title) return j.title;
+      } catch {}
+      return text || t("genericError", { status: res.status });
+    }
+
+    async function loadDetails() {
+      clearMessage();
+      document.getElementById("details").hidden = true;
+
+      if (!id) {
+        showMessage(t("noBookSelected"));
+        return;
+      }
+
+      try {
+        const [bookRes, authorsRes, allAuthorsRes, catsRes] = await Promise.all([
+          fetch(`${API}/Books/${id}`),
+          fetch(`${API}/Books/${id}/authors`),
+          fetch(`${API}/Authors`),
+          fetch(`${API}/Categories`)
+        ]);
+
+        if (bookRes.status === 404) throw new Error(t("bookNotFound"));
+        if (!bookRes.ok) throw new Error(await readError(bookRes));
+
+        const b = await bookRes.json();
+        const linked = authorsRes.ok ? await authorsRes.json() : [];
+        const allAuthors = allAuthorsRes.ok ? await allAuthorsRes.json() : [];
+        const cats = catsRes.ok ? await catsRes.json() : [];
+
+        const categoryId = b.categoryId ?? b.CategoryId;
+        const cat = cats.find(c => (c.categoryId ?? c.CategoryId) === categoryId);
+        const date = b.publishedDate ?? b.PublishedDate;
+        const locale = currentLang === "ar" ? "ar-EG" : "en-GB";
+
+        document.getElementById("title").textContent = b.title ?? b.Title;
+        document.getElementById("price").textContent = `${b.price ?? b.Price} ${t("currency")}`;
+        document.getElementById("category").textContent = cat ? (cat.name ?? cat.Name) : t("unknown");
+        document.getElementById("publishedDate").textContent = date
+          ? new Date(date).toLocaleDateString(locale)
+          : t("notSet");
+        document.getElementById("description").textContent =
+          b.description ?? b.Description ?? t("noDescription");
+
+        const authorsList = document.getElementById("authors");
+        authorsList.innerHTML = "";
+        if (linked.length === 0) {
+          authorsList.innerHTML = `<li>${t("noAuthors")}</li>`;
+        } else {
+          linked.forEach(a => {
+            const li = document.createElement("li");
+            const name = a.name ?? a.Name;
+            const bio = a.bio ?? a.Bio;
+            li.textContent = name;
+            if (bio) {
+              const small = document.createElement("small");
+              small.textContent = " — " + bio;
+              li.appendChild(small);
+            }
+            authorsList.appendChild(li);
+          });
+        }
+
+        linkedIds = linked.map(a => a.authorId ?? a.AuthorId);
+        renderAuthorChecks(allAuthors);
+
+        document.title = `${b.title ?? b.Title} | ${t("pageBooksTitle")}`;
+        document.getElementById("details").hidden = false;
+      } catch (err) {
+        showMessage(err.message);
+      }
+    }
+
+    function renderAuthorChecks(allAuthors) {
+      const box = document.getElementById("authorChecks");
+      box.innerHTML = "";
+      if (allAuthors.length === 0) {
+        box.innerHTML = `<p>${t("noAuthorsToLink")}</p>`;
+        document.getElementById("saveAuthorsBtn").hidden = true;
+        return;
+      }
+      document.getElementById("saveAuthorsBtn").hidden = false;
+
+      allAuthors.forEach(a => {
+        const aid = a.authorId ?? a.AuthorId;
+        const name = a.name ?? a.Name;
+
+        const label = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.value = aid;
+        cb.checked = linkedIds.includes(aid);
+        label.appendChild(cb);
+        label.appendChild(document.createTextNode(name));
+        box.appendChild(label);
+      });
+    }
+
+    document.getElementById("saveAuthorsBtn").addEventListener("click", async () => {
+      clearMessage();
+      const checked = [...document.querySelectorAll("#authorChecks input[type=checkbox]")]
+        .filter(cb => cb.checked)
+        .map(cb => Number(cb.value));
+
+      const toAdd = checked.filter(aid => !linkedIds.includes(aid));
+      const toRemove = linkedIds.filter(aid => !checked.includes(aid));
+
+      if (toAdd.length === 0 && toRemove.length === 0) {
+        showMessage(t("authorsSaved"), "success");
+        return;
+      }
+
+      const btn = document.getElementById("saveAuthorsBtn");
+      btn.disabled = true;
+      try {
+        for (const aid of toRemove) {
+          const res = await fetch(`${API}/Books/${bookId}/authors/${aid}`, { method: "DELETE" });
+          if (!res.ok) throw new Error(await readError(res));
+        }
+
+        if (toAdd.length > 0) {
+          const res = await fetch(`${API}/Books/${bookId}/authors`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ authorIds: toAdd })
+          });
+          if (!res.ok) throw new Error(await readError(res));
+        }
+
+        await loadDetails();
+        showMessage(t("authorsSaved"), "success");
+      } catch (err) {
+        showMessage(t("authorsSaveFailed") + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    window.addEventListener("langchange", loadDetails);
+    loadDetails();
+  </script>
+</body>
+</html>

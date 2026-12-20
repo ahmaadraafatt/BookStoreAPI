@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title data-i18n="pageBooksTitle">متجر الكتب</title>
+  <style>
+    body { font-family: Tahoma, Arial, sans-serif; margin: 20px; background: #f5f5f5; color: #333; }
+    h1 { margin-top: 0; }
+    h2 { font-size: 20px; }
+    button { cursor: pointer; }
+    a { color: #36c; }
+    #message { margin-bottom: 12px; }
+    .error { color: #c00; white-space: pre-line; }
+    .success { color: #2a7; }
+
+    .admin-form {
+      background: #fff; padding: 16px; border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 24px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px;
+    }
+    .admin-form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+    .admin-form input, .admin-form select, .admin-form textarea { padding: 8px; font-size: 14px; }
+    .admin-form .full { grid-column: 1 / -1; }
+    .admin-form .actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+    .admin-form button { padding: 8px 16px; font-size: 14px; }
+
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+    .filters input, .filters select, .filters button { padding: 8px; font-size: 14px; }
+
+    .books { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+    .book { background: #fff; border-radius: 8px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .book h3 { margin: 0 0 8px; font-size: 16px; }
+    .book p { margin: 4px 0; font-size: 14px; color: #555; }
+    .price { font-weight: bold; color: #2a7; }
+    .card-actions { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-details { background: #555; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; }
+    .btn-edit { background: #36c; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; }
+    .btn-danger { background: #c33; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; }
+
+    .pagination { margin-top: 20px; display: flex; gap: 8px; align-items: center; }
+    .topbar { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+  </style>
+  <script src="i18n.js"></script>
+</head>
+<body>
+  <div class="topbar">
+    <h1 data-i18n="appTitle">📚 متجر الكتب</h1>
+  </div>
+   <p>
+    <a href="authors.html" data-i18n="authorsLink">✍️ المؤلفين</a>
+    &nbsp;|&nbsp;
+    <a href="categories.html" data-i18n="categoriesLink">🏷️ التصنيفات</a>
+    &nbsp;|&nbsp;
+    <button id="langBtn" onclick="toggleLang()" data-i18n="switchLang">English</button>
+  </p>
+  <div id="message"></div>
+
+  <section>
+    <h2 id="formTitle"></h2>
+    <form id="bookForm" class="admin-form">
+      <label><span data-i18n="titleLabel">العنوان *</span>
+        <input id="title" required maxlength="200">
+      </label>
+      <label><span data-i18n="priceLabel">السعر *</span>
+        <input id="price" type="number" step="0.01" min="0.01" required>
+      </label>
+      <label><span data-i18n="categoryLabel">التصنيف *</span>
+        <select id="formCategory" required></select>
+      </label>
+      <label><span data-i18n="pubDateLabel">تاريخ النشر</span>
+        <input id="publishedDate" type="date">
+      </label>
+      <label class="full"><span data-i18n="descLabel">الوصف</span>
+        <textarea id="description" rows="3" maxlength="500"></textarea>
+      </label>
+      <div class="actions">
+        <button type="submit" id="saveBtn"></button>
+        <button type="button" id="cancelBtn" data-i18n="cancel" hidden>إلغاء</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="filters">
+    <input id="name" data-i18n-placeholder="filterName" placeholder="اسم الكتاب">
+    <input id="minPrice" type="number" data-i18n-placeholder="minPrice" placeholder="أقل سعر" min="0">
+    <input id="maxPrice" type="number" data-i18n-placeholder="maxPrice" placeholder="أعلى سعر" min="0">
+    <select id="category"></select>
+    <button id="searchBtn" data-i18n="search">بحث</button>
+    <button id="resetBtn" data-i18n="reset">إعادة</button>
+  </div>
+
+  <div id="books" class="books"></div>
+
+  <div class="pagination">
+    <button id="prevBtn" data-i18n="prev">السابق</button>
+    <span id="pageInfo"></span>
+    <button id="nextBtn" data-i18n="next">التالي</button>
+  </div>
+
+  <script>
+    const API = "https://localhost:7288/api";
+    let currentPage = 1;
+    const pageSize = 10;
+    let totalPages = 1;
+    let editingId = null;
+
+    const booksDiv = document.getElementById("books");
+    const messageDiv = document.getElementById("message");
+    const form = document.getElementById("bookForm");
+    const saveBtn = document.getElementById("saveBtn");
+    const cancelBtn = document.getElementById("cancelBtn");
+    const formTitle = document.getElementById("formTitle");
+
+    function showMessage(text, type = "error") {
+      messageDiv.className = type;
+      messageDiv.textContent = text;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function clearMessage() {
+      messageDiv.className = "";
+      messageDiv.textContent = "";
+    }
+
+    async function readError(res) {
+      const text = await res.text();
+      try {
+        const j = JSON.parse(text);
+        if (j.errors) return Object.values(j.errors).flat().join("\n");
+        if (j.message) return j.message;
+        if (j.title) return j.title;
+      } catch {}
+      return text || t("genericError", { status: res.status });
+    }
+
+    function fillSelect(select, cats, placeholderKey) {
+      const prev = select.value;
+      select.innerHTML = "";
+      const first = document.createElement("option");
+      first.value = "";
+      first.textContent = t(placeholderKey);
+      select.appendChild(first);
+      cats.forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c.categoryId ?? c.CategoryId;
+        opt.textContent = c.name ?? c.Name;
+        select.appendChild(opt);
+      });
+      select.value = prev;
+    }
+
+    async function loadCategories() {
+      try {
+        const res = await fetch(`${API}/Categories`);
+        if (!res.ok) throw new Error(await readError(res));
+        const cats = await res.json();
+        fillSelect(document.getElementById("category"), cats, "allCategories");
+        fillSelect(document.getElementById("formCategory"), cats, "chooseCategory");
+      } catch (err) {
+        showMessage(t("loadCategoriesFailed") + err.message);
+      }
+    }
+
+    async function searchBooks() {
+      const params = new URLSearchParams({ pageNumber: currentPage, pageSize });
+
+      const name = document.getElementById("name").value.trim();
+      const minPrice = document.getElementById("minPrice").value;
+      const maxPrice = document.getElementById("maxPrice").value;
+      const category = document.getElementById("category").value;
+
+      if (name) params.append("nameOfBook", name);
+      if (minPrice) params.append("minPrice", minPrice);
+      if (maxPrice) params.append("maxPrice", maxPrice);
+      if (category) params.append("categoryId", category);
+
+      try {
+        const res = await fetch(`${API}/Books/search?${params}`);
+        if (!res.ok) throw new Error(await readError(res));
+
+        const data = await res.json();
+        const books = data.books || [];
+        totalPages = data.totalPages || 1;
+
+        if (books.length === 0 && currentPage > 1) {
+          currentPage = Math.max(1, totalPages);
+          return searchBooks();
+        }
+
+        renderBooks(books);
+        updatePagination(data);
+      } catch (err) {
+        booksDiv.innerHTML = "";
+        showMessage(err.message);
+      }
+    }
+
+    function renderBooks(books) {
+      booksDiv.innerHTML = "";
+      if (books.length === 0) {
+        booksDiv.innerHTML = `<p>${t("noBooks")}</p>`;
+        return;
+      }
+      books.forEach(b => {
+        const id = b.bookId ?? b.BookId;
+        const title = b.title ?? b.Title;
+        const price = b.price ?? b.Price;
+
+        const card = document.createElement("div");
+        card.className = "book";
+        card.innerHTML = `
+          <h3></h3>
+          <p class="price"></p>
+          <div class="card-actions">
+            <button class="btn-details"></button>
+            <button class="btn-edit"></button>
+            <button class="btn-danger"></button>
+          </div>
+        `;
+        card.querySelector("h3").textContent = title;
+        card.querySelector(".price").textContent = `${price} ${t("currency")}`;
+        card.querySelector(".btn-details").textContent = t("details");
+        card.querySelector(".btn-edit").textContent = t("edit");
+        card.querySelector(".btn-danger").textContent = t("delete");
+        card.querySelector(".btn-details").addEventListener("click", () => {
+          location.href = `details.html?id=${id}`;
+        });
+        card.querySelector(".btn-edit").addEventListener("click", () => startEdit(id));
+        card.querySelector(".btn-danger").addEventListener("click", () => deleteBook(id, title));
+        booksDiv.appendChild(card);
+      });
+    }
+
+    function updatePagination(data) {
+      document.getElementById("pageInfo").textContent = t("pageInfo", {
+        page: data.pageNumber,
+        total: data.totalPages || 1,
+        count: data.totalCount
+      });
+      document.getElementById("prevBtn").disabled = currentPage <= 1;
+      document.getElementById("nextBtn").disabled = currentPage >= totalPages;
+    }
+
+    function setFormMode() {
+      formTitle.textContent = t(editingId !== null ? "editBook" : "addBook");
+      saveBtn.textContent = t(editingId !== null ? "save" : "add");
+    }
+
+    function resetForm() {
+      form.reset();
+      editingId = null;
+      setFormMode();
+      cancelBtn.hidden = true;
+    }
+
+    async function startEdit(id) {
+      clearMessage();
+      try {
+        const res = await fetch(`${API}/Books/${id}`);
+        if (!res.ok) throw new Error(await readError(res));
+        const b = await res.json();
+
+        document.getElementById("title").value = b.title ?? b.Title ?? "";
+        document.getElementById("price").value = b.price ?? b.Price ?? "";
+        document.getElementById("formCategory").value = b.categoryId ?? b.CategoryId ?? "";
+        const date = b.publishedDate ?? b.PublishedDate;
+        document.getElementById("publishedDate").value = date ? date.slice(0, 10) : "";
+        document.getElementById("description").value = b.description ?? b.Description ?? "";
+
+        editingId = id;
+        setFormMode();
+        cancelBtn.hidden = false;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (err) {
+        showMessage(t("loadBookFailed") + err.message);
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearMessage();
+
+      const body = {
+        title: document.getElementById("title").value.trim(),
+        description: document.getElementById("description").value.trim(),
+        price: parseFloat(document.getElementById("price").value),
+        categoryId: parseInt(document.getElementById("formCategory").value)
+      };
+      const date = document.getElementById("publishedDate").value;
+      if (date) body.publishedDate = date + "T00:00:00";
+
+      const isEdit = editingId !== null;
+      const url = isEdit ? `${API}/Books/${editingId}` : `${API}/Books`;
+
+      saveBtn.disabled = true;
+      try {
+        const res = await fetch(url, {
+          method: isEdit ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        if (!res.ok) throw new Error(await readError(res));
+
+        resetForm();
+        await searchBooks();
+        showMessage(t(isEdit ? "bookUpdated" : "bookAdded"), "success");
+      } catch (err) {
+        showMessage(err.message);
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    cancelBtn.addEventListener("click", () => {
+      clearMessage();
+      resetForm();
+    });
+
+    async function deleteBook(id, title) {
+      if (!confirm(t("confirmDelete", { name: title }))) return;
+      clearMessage();
+      try {
+        const res = await fetch(`${API}/Books/${id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error(await readError(res));
+
+        if (editingId === id) resetForm();
+        await searchBooks();
+        showMessage(t("bookDeleted"), "success");
+      } catch (err) {
+        showMessage(err.message);
+      }
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", () => {
+      clearMessage();
+      currentPage = 1;
+      searchBooks();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      clearMessage();
+      document.querySelectorAll(".filters input").forEach(i => i.value = "");
+      document.getElementById("category").value = "";
+      currentPage = 1;
+      searchBooks();
+    });
+
+    document.getElementById("prevBtn").addEventListener("click", () => {
+      if (currentPage > 1) { currentPage--; searchBooks(); }
+    });
+
+    document.getElementById("nextBtn").addEventListener("click", () => {
+      if (currentPage < totalPages) { currentPage++; searchBooks(); }
+    });
+
+    window.addEventListener("langchange", () => {
+      clearMessage();
+      setFormMode();
+      loadCategories();
+      searchBooks();
+    });
+
+    setFormMode();
+    loadCategories();
+    searchBooks();
+  </script>
+</body>
+</html>
