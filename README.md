@@ -1,6 +1,6 @@
 # BookStore API
 
-A RESTful Web API for managing a bookstore, built with **ASP.NET Core 9** and **Entity Framework Core 9** on **SQL Server**. It manages books, authors, and categories, supports a many-to-many relationship between books and authors, and includes a search endpoint with filtering and pagination.
+A RESTful Web API for managing a bookstore, built with **ASP.NET Core 9** and **Entity Framework Core 9** on **SQL Server**. It manages books, authors, and categories, supports a many-to-many relationship between books and authors, and includes a search endpoint with filtering and pagination. A plain HTML/JavaScript frontend consumes the API.
 
 ## Features
 
@@ -13,6 +13,7 @@ A RESTful Web API for managing a bookstore, built with **ASP.NET Core 9** and **
 - Deleting an author or category that is still linked to books is blocked with a `409 Conflict`.
 - Async database access with `AsNoTracking` on read queries.
 - EF Core migrations and Swagger / OpenAPI documentation.
+- **Frontend** (HTML, CSS, JavaScript) with pages for books, book details, authors, and categories, supporting Arabic and English.
 
 ## Technologies
 
@@ -20,6 +21,7 @@ A RESTful Web API for managing a bookstore, built with **ASP.NET Core 9** and **
 - ASP.NET Core 9 Web API
 - Entity Framework Core 9 (SQL Server / LocalDB)
 - Swagger / Swashbuckle
+- HTML, CSS, JavaScript (frontend)
 - Git & GitHub
 
 ## Database Design
@@ -140,6 +142,26 @@ Duplicate IDs are ignored, unknown author IDs return `400`, and if all the autho
 | Category | `Name` required (max 100) |
 | Assign authors | `AuthorIds` must contain at least one ID |
 
+## Frontend
+
+The `BookStoreFrontEnd` folder contains a plain HTML/JavaScript client for the API. It has no build step.
+
+| Page | Purpose |
+|---|---|
+| `index.html` | Browse, search, filter, add, edit, and delete books |
+| `details.html` | Book details, with the authors and the option to link or unlink authors |
+| `authors.html` | Manage authors |
+| `categories.html` | Manage categories |
+| `i18n.js` | Arabic and English translations, shared by all pages |
+
+Each page calls the API at `https://localhost:7288/api`. If your API runs on a different port, update the `API` constant at the top of each page's script.
+
+### Running the frontend
+
+1. Start the API (`dotnet run`) and leave it running.
+2. Open `BookStoreFrontEnd/index.html` with **Live Server** in VS Code (right-click the file, then **Open with Live Server**). Opening the file directly with a double-click won't work, because the API blocks requests from `file://` pages.
+3. The API allows requests from `http://localhost:5500` and `http://127.0.0.1:5500`, which are the addresses Live Server uses by default. If you use a different port, update the CORS policy in `Program.cs`.
+
 ## Getting Started
 
 ### Prerequisites
@@ -153,8 +175,8 @@ Duplicate IDs are ignored, unknown author IDs return `400`, and if all the autho
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/ahmaadraafatt/BookStoreApi.git
-cd BookStoreApi
+git clone https://github.com/ahmaadraafatt/BookStoreAPI.git
+cd BookStoreAPI
 ```
 
 2. Check the connection string in `appsettings.json`:
@@ -179,32 +201,6 @@ dotnet ef database update
 dotnet run
 ```
 
-5. Open Swagger UI at the URL shown in the terminal, for example `http://localhost:5082/swagger`.
+5. Open Swagger UI at the URL shown in the terminal, for example `https://localhost:7288/swagger`.
 
-## Project Structure
-
-```text
-BookStoreApi/
-├── Controllers/    # BooksController, AuthorsController, CategoriesController
-├── DTOs/           # Request models for books, authors, categories, book-author assignment
-├── Data/           # ApplicationDbContext and relationship configuration
-├── Entities/       # Book, Author, Category, BookAuthor
-├── Migrations/     # EF Core migrations
-└── Program.cs
-```
-
-## What I Practiced
-
-- Designing a many-to-many relationship in EF Core with an explicit join entity and a composite key.
-- Writing filtered and paginated queries with LINQ.
-- Validating input with DTOs and Data Annotations.
-- Choosing the right HTTP status code for each case, including `409 Conflict` for business-rule violations.
-- Managing the database schema with EF Core migrations.
-
-## Roadmap
-
-- [ ] Response DTOs instead of returning entities directly
-- [ ] Pagination for `GET /api/Books`
-- [ ] Unique constraints on category and author names
-- [ ] Authentication and authorization with JWT
-- [ ] Unit tests
+6. Optional: run the frontend as described in
